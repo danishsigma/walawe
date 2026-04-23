@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Trader Simulator - News Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        body { font-family: 'JetBrains+Mono', monospace; background-color: #0f172a; color: #e2e8f0; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .btn-buy { background-color: #22c55e; transition: all 0.2s; }
+        .btn-buy:hover { background-color: #16a34a; transform: translateY(-1px); }
+        .btn-sell { background-color: #ef4444; transition: all 0.2s; }
+        .btn-sell:hover { background-color: #dc2626; transform: translateY(-1px); }
+        .news-flash { border-left: 4px solid #3b82f6; animation: slideIn 0.5s ease-out; }
+        @keyframes slideIn { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        <!-- Header & Stats -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 glass p-6 rounded-2xl">
+            <div>
+                <h1 class="text-2xl font-bold text-blue-400">STOCK SIMULATOR v1.0</h1>
+                <p class="text-xs text-slate-400">Reaksi Cepat Terhadap Berita Pasar</p>
+            </div>
+            <div class="flex gap-8">
+                <div class="text-center">
+                    <p class="text-xs text-slate-400">SALDO (CASH)</p>
+                    <p id="balance" class="text-xl font-bold text-white">$10,000.00</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xs text-slate-400">EQUITY</p>
+                    <p id="equity" class="text-xl font-bold text-blue-400">$10,000.00</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Chart Section -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="glass p-4 rounded-2xl h-[400px]">
+                    <canvas id="priceChart"></canvas>
+                </div>
+
+                <!-- Open Positions -->
+                <div class="glass p-6 rounded-2xl overflow-hidden">
+                    <h2 class="text-sm font-bold mb-4 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full"></span> POSISI TERBUKA
+                    </h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead>
+                                <tr class="text-slate-500 border-b border-slate-700">
+                                    <th class="pb-2">Tipe</th>
+                                    <th class="pb-2">Harga Entry</th>
+                                    <th class="pb-2">Lot/Qty</th>
+                                    <th class="pb-2">TP / SL</th>
+                                    <th class="pb-2">P/L ($)</th>
+                                    <th class="pb-2 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="positions-list">
+                                <!-- Dinamis -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Limit Orders -->
+                <div class="glass p-6 rounded-2xl">
+                    <h2 class="text-sm font-bold mb-4 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-yellow-500 rounded-full"></span> PENDING ORDERS (LIMIT)
+                    </h2>
+                    <div id="limit-orders-list" class="space-y-2 text-xs">
+                        <!-- Dinamis -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar: Trading & News -->
+            <div class="space-y-6">
+                <!-- Terminal -->
+                <div class="glass p-6 rounded-2xl">
+                    <h2 class="text-sm font-bold mb-4">TERMINAL TRADING</h2>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="setOrderType('market')" id="btn-market" class="py-2 text-xs rounded bg-blue-600 font-bold">MARKET</button>
+                            <button onclick="setOrderType('limit')" id="btn-limit" class="py-2 text-xs rounded bg-slate-700 font-bold">LIMIT</button>
+                        </div>
+                        
+                        <div id="limit-price-container" class="hidden">
+                            <label class="text-[10px] text-slate-400">LIMIT PRICE</label>
+                            <input type="number" id="input-limit-price" step="0.01" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm outline-none focus:border-blue-500" placeholder="0.00">
+                        </div>
+
+                        <div>
+                            <label class="text-[10px] text-slate-400">QUANTITY (SHARES)</label>
+                            <input type="number" id="input-qty" value="10" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm outline-none focus:border-blue-500">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-[10px] text-green-400 font-bold">TAKE PROFIT</label>
+                                <input type="number" id="input-tp" step="0.1" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs outline-none" placeholder="None">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-red-400 font-bold">STOP LOSS</label>
+                                <input type="number" id="input-sl" step="0.1" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-xs outline-none" placeholder="None">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4 pt-2">
+                            <button onclick="executeTrade('BUY')" class="btn-buy py-3 rounded-lg font-bold text-white">BUY</button>
+                            <button onclick="executeTrade('SELL')" class="btn-sell py-3 rounded-lg font-bold text-white">SELL</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- News Section -->
+                <div class="glass p-6 rounded-2xl h-[400px] flex flex-col">
+                    <h2 class="text-sm font-bold mb-4 flex justify-between">
+                        <span>BERITA TERBARU</span>
+                        <span id="market-sentiment" class="text-[10px] px-2 py-0.5 rounded bg-slate-700">NETRAL</span>
+                    </h2>
+                    <div id="news-container" class="flex-1 overflow-y-auto space-y-3 pr-2 text-xs">
+                        <!-- Berita masuk di sini -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 glass p-4 rounded-xl border-blue-500/50 flex items-center gap-3">
+        <span id="toast-icon">📢</span>
+        <span id="toast-msg" class="text-sm">Pesan sistem...</span>
+    </div>
+
+    <script>
+        // --- State Management ---
+        let balance = 10000;
+        let equity = 10000;
+        let currentPrice = 150.00;
+        let priceHistory = Array(50).fill(150);
+        let positions = [];
+        let limitOrders = [];
+        let orderType = 'market';
+        let sentiment = 0; // -1 to 1
+        let tickSpeed = 1000;
+
+        // --- Data Berita ---
+        const newsDatabase = [
+            { text: "Laporan Laba: Perusahaan melampaui target analis!", impact: 0.8 },
+            { text: "CEO Mengundurkan Diri secara tiba-tiba.", impact: -0.9 },
+            { text: "Inovasi Produk Baru: Pasar menyambut positif.", impact: 0.6 },
+            { text: "Gugatan Hukum massal menghantam sektor teknologi.", impact: -0.7 },
+            { text: "Inflasi menurun, suku bunga diperkirakan tetap.", impact: 0.3 },
+            { text: "Gangguan Rantai Pasok Global memperlambat produksi.", impact: -0.4 },
+            { text: "Rumor Akuisisi oleh raksasa retail.", impact: 0.5 },
+            { text: "Data Penjualan Bulanan datar, investor ragu.", impact: 0 },
+            { text: "Berita Sampingan: Pasar menunggu pidato gubernur bank pusat.", impact: 0.1 },
+            { text: "Skandal Keuangan: Investigasi internal dimulai.", impact: -0.8 }
+        ];
+
+        // --- Initialization ---
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        const priceChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(50).fill(''),
+                datasets: [{
+                    label: 'Live Price',
+                    data: priceHistory,
+                    borderColor: '#3b82f6',
+                    borderWidth: 2,
+                    tension: 0.2,
+                    pointRadius: 0,
+                    fill: true,
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { grid: { color: '#1e293b' }, ticks: { color: '#64748b' } },
+                    x: { display: false }
+                },
+                plugins: { legend: { display: false } },
+                animation: { duration: 0 }
+            }
+        });
+
+        // --- Core Engine ---
+        function updateMarket() {
+            // Price Calculation Logic
+            // Noise + Sentiment = movement
+            const noise = (Math.random() - 0.5) * 1.5;
+            const bias = sentiment * 2;
+            const change = noise + bias;
+            
+            currentPrice = Math.max(1, currentPrice + change);
+            
+            // Update History
+            priceHistory.push(currentPrice);
+            priceHistory.shift();
+            
+            // Update Visuals
+            priceChart.data.datasets[0].data = priceHistory;
+            const color = currentPrice > priceHistory[48] ? '#22c55e' : '#ef4444';
+            priceChart.data.datasets[0].borderColor = color;
+            priceChart.update();
+
+            checkOrders();
+            updateUI();
+        }
+
+        function checkOrders() {
+            // Check Positions (TP/SL)
+            positions = positions.filter(pos => {
+                let closed = false;
+                let profit = (currentPrice - pos.entry) * pos.qty * (pos.type === 'BUY' ? 1 : -1);
+
+                if (pos.tp && ((pos.type === 'BUY' && currentPrice >= pos.tp) || (pos.type === 'SELL' && currentPrice <= pos.tp))) {
+                    closePosition(pos, "TP Hit!");
+                    closed = true;
+                } else if (pos.sl && ((pos.type === 'BUY' && currentPrice <= pos.sl) || (pos.type === 'SELL' && currentPrice >= pos.sl))) {
+                    closePosition(pos, "SL Hit!");
+                    closed = true;
+                }
+                return !closed;
+            });
+
+            // Check Limit Orders
+            limitOrders = limitOrders.filter(order => {
+                const triggered = (order.type === 'BUY' && currentPrice <= order.limitPrice) || 
+                                  (order.type === 'SELL' && currentPrice >= order.limitPrice);
+                
+                if (triggered) {
+                    createPosition(order.type, order.limitPrice, order.qty, order.tp, order.sl);
+                    showToast(`Limit ${order.type} tereksekusi di $${order.limitPrice.toFixed(2)}`, "success");
+                    return false;
+                }
+                return true;
+            });
+        }
+
+        function triggerNews() {
+            const item = newsDatabase[Math.floor(Math.random() * newsDatabase.length)];
+            sentiment = item.impact;
+            
+            // UI News
+            const container = document.getElementById('news-container');
+            const div = document.createElement('div');
+            div.className = 'news-flash p-3 bg-slate-800/50 rounded-lg';
+            const time = new Date().toLocaleTimeString();
+            
+            let sentimentColor = 'text-blue-400';
+            if (item.impact > 0.3) sentimentColor = 'text-green-400';
+            if (item.impact < -0.3) sentimentColor = 'text-red-400';
+
+            div.innerHTML = `
+                <div class="flex justify-between mb-1 opacity-50">
+                    <span>BREAKING</span>
+                    <span>${time}</span>
+                </div>
+                <p class="${sentimentColor} font-bold">${item.text}</p>
+            `;
+            container.prepend(div);
+            
+            // Limit children
+            if (container.children.length > 10) container.lastChild.remove();
+
+            // Reset sentiment slowly after 5 seconds
+            setTimeout(() => { sentiment = sentiment * 0.5; }, 5000);
+        }
+
+        // --- Trading Functions ---
+        function setOrderType(type) {
+            orderType = type;
+            document.getElementById('btn-market').className = type === 'market' ? 'py-2 text-xs rounded bg-blue-600 font-bold' : 'py-2 text-xs rounded bg-slate-700 font-bold';
+            document.getElementById('btn-limit').className = type === 'limit' ? 'py-2 text-xs rounded bg-yellow-600 font-bold' : 'py-2 text-xs rounded bg-slate-700 font-bold';
+            document.getElementById('limit-price-container').classList.toggle('hidden', type === 'market');
+        }
+
+        function executeTrade(type) {
+            const qty = parseFloat(document.getElementById('input-qty').value);
+            const tp = parseFloat(document.getElementById('input-tp').value) || null;
+            const sl = parseFloat(document.getElementById('input-sl').value) || null;
+
+            if (isNaN(qty) || qty <= 0) return showToast("Quantity tidak valid!", "error");
+
+            if (orderType === 'limit') {
+                const limitPrice = parseFloat(document.getElementById('input-limit-price').value);
+                if (isNaN(limitPrice)) return showToast("Harga limit tidak valid!", "error");
+                
+                limitOrders.push({ type, limitPrice, qty, tp, sl, id: Date.now() });
+                showToast(`Limit Order ${type} terpasang di $${limitPrice}`, "info");
+            } else {
+                const totalCost = currentPrice * qty;
+                if (totalCost > balance) return showToast("Saldo tidak cukup!", "error");
+                
+                createPosition(type, currentPrice, qty, tp, sl);
+                showToast(`${type} dieksekusi di $${currentPrice.toFixed(2)}`, "success");
+            }
+            updateUI();
+        }
+
+        function createPosition(type, entry, qty, tp, sl) {
+            const cost = entry * qty;
+            balance -= cost;
+            positions.push({
+                id: Date.now(),
+                type,
+                entry,
+                qty,
+                tp,
+                sl
+            });
+        }
+
+        function closePosition(pos, reason = "Manual") {
+            const pnl = (currentPrice - pos.entry) * pos.qty * (pos.type === 'BUY' ? 1 : -1);
+            const finalValue = (pos.qty * currentPrice); // Simplified: selling back everything at current price
+            
+            // Refund entry cost + PNL
+            balance += (pos.entry * pos.qty) + pnl;
+            showToast(`${reason}: Profit $${pnl.toFixed(2)}`, pnl >= 0 ? "success" : "error");
+            updateUI();
+        }
+
+        function cancelLimit(id) {
+            limitOrders = limitOrders.filter(o => o.id !== id);
+            updateUI();
+        }
+
+        // --- UI Updates ---
+        function updateUI() {
+            // Balance & Equity
+            let currentUnrealized = 0;
+            positions.forEach(pos => {
+                currentUnrealized += (currentPrice - pos.entry) * pos.qty * (pos.type === 'BUY' ? 1 : -1);
+            });
+            equity = balance + (positions.reduce((acc, p) => acc + (p.entry * p.qty), 0)) + currentUnrealized;
+
+            document.getElementById('balance').innerText = `$${balance.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('equity').innerText = `$${equity.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            
+            const sentEl = document.getElementById('market-sentiment');
+            if (sentiment > 0.2) { sentEl.innerText = "BULLISH"; sentEl.className = "text-[10px] px-2 py-0.5 rounded bg-green-900 text-green-400"; }
+            else if (sentiment < -0.2) { sentEl.innerText = "BEARISH"; sentEl.className = "text-[10px] px-2 py-0.5 rounded bg-red-900 text-red-400"; }
+            else { sentEl.innerText = "NETRAL"; sentEl.className = "text-[10px] px-2 py-0.5 rounded bg-slate-700"; }
+
+            // Positions Table
+            const list = document.getElementById('positions-list');
+            list.innerHTML = '';
+            positions.forEach(pos => {
+                const pnl = (currentPrice - pos.entry) * pos.qty * (pos.type === 'BUY' ? 1 : -1);
+                const row = document.createElement('tr');
+                row.className = "border-b border-slate-800 hover:bg-slate-800/30";
+                row.innerHTML = `
+                    <td class="py-3 font-bold ${pos.type === 'BUY' ? 'text-green-400' : 'text-red-400'}">${pos.type}</td>
+                    <td>$${pos.entry.toFixed(2)}</td>
+                    <td>${pos.qty}</td>
+                    <td class="text-[10px] text-slate-400">T:${pos.tp||'-'} / S:${pos.sl||'-'}</td>
+                    <td class="font-bold ${pnl >= 0 ? 'text-green-400' : 'text-red-400'}">${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}</td>
+                    <td class="text-right"><button onclick="positions = positions.filter(p => p.id !== ${pos.id}); closePosition(${JSON.stringify(pos).replace(/"/g, '&quot;')})" class="text-[10px] bg-slate-700 px-2 py-1 rounded hover:bg-slate-600">CLOSE</button></td>
+                `;
+                list.appendChild(row);
+            });
+
+            // Limit Orders
+            const limList = document.getElementById('limit-orders-list');
+            limList.innerHTML = limitOrders.length === 0 ? '<p class="text-slate-600">Tidak ada pending order</p>' : '';
+            limitOrders.forEach(ord => {
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center p-2 bg-slate-800/50 rounded border border-slate-700";
+                div.innerHTML = `
+                    <span>${ord.type} @ $${ord.limitPrice.toFixed(2)} (${ord.qty} Qty)</span>
+                    <button onclick="cancelLimit(${ord.id})" class="text-red-400 hover:underline">BATAL</button>
+                `;
+                limList.appendChild(div);
+            });
+        }
+
+        function showToast(msg, type) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const msgEl = document.getElementById('toast-msg');
+            
+            icon.innerText = type === 'success' ? '✅' : (type === 'error' ? '❌' : '📢');
+            msgEl.innerText = msg;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // --- Run Loop ---
+        window.onload = () => {
+            setInterval(updateMarket, tickSpeed);
+            setInterval(triggerNews, 8000);
+            triggerNews(); // Start with news
+            updateUI();
+        };
+
+    </script>
+</body>
+</html>
